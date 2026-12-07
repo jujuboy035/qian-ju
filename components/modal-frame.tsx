@@ -21,6 +21,16 @@ export default function ModalFrame({children}:{children:ReactNode}) {
       node.style.setProperty('width',`${view.width}px`);
     }
     function scheduleUpdate(){cancelAnimationFrame(frame);frame=requestAnimationFrame(updateViewport)}
+    function onKeyDown(event:KeyboardEvent){
+      const root=overlay.current;if(!root||root!==Array.from(document.querySelectorAll('.modal-frame')).at(-1))return;
+      if(event.key==='Escape'){const close=root.querySelector<HTMLButtonElement>('.close:not(:disabled)');if(close){event.preventDefault();close.click()}return}
+      if(event.key!=='Tab')return;
+      const items=Array.from(root.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input:not(:disabled),textarea:not(:disabled),select:not(:disabled),[tabindex="0"]')).filter(el=>el.getClientRects().length>0);
+      if(!items.length)return;const first=items[0],last=items[items.length-1];
+      if(event.shiftKey&&(document.activeElement===first||!root.contains(document.activeElement))){event.preventDefault();last.focus()}
+      else if(!event.shiftKey&&(document.activeElement===last||!root.contains(document.activeElement))){event.preventDefault();first.focus()}
+    }
+    document.addEventListener('keydown',onKeyDown);
     updateViewport();
     // Start on the close control instead of triggering a mobile keyboard or file picker.
     overlay.current?.querySelector<HTMLButtonElement>('.close')?.focus({preventScroll:true});
@@ -28,6 +38,7 @@ export default function ModalFrame({children}:{children:ReactNode}) {
     window.visualViewport?.addEventListener('scroll',scheduleUpdate);
     window.addEventListener('resize',scheduleUpdate);
     return()=>{
+      document.removeEventListener('keydown',onKeyDown);
       cancelAnimationFrame(frame);
       window.visualViewport?.removeEventListener('resize',scheduleUpdate);
       window.visualViewport?.removeEventListener('scroll',scheduleUpdate);

@@ -1,51 +1,65 @@
-# Hiyori Site / ふたり日和
+# 朝夕小记
 
-A small Japanese shared journal for two people, with a bear-and-rabbit theme.
+基于 [jujuboy035/hiyori-site](https://github.com/jujuboy035/qian-ju) 的中文双人手账。界面、预设问题及 100 件待办事项均为中文。
 
-## Features
+## 源码版本
 
-- Two separate login accounts, using runtime credentials
-- Date-only outing plans and outing history
-- Daily check-ins with short notes
-- Reorderable shared bucket list, custom items, and milestones
-- Photo-required task completion, with photos attached to completed task cards
-- Shared question cards and custom questions: answers stay hidden until both accounts submit
-- Separate question tabs for your turn, waiting for the other person, and both answered
-- Separate pending/completed task tabs, with 12 cards per page
+本分支来自 2026-11-18 的 Sites 可编辑源码（`0bbdf3a`）。仓库版以 AccountA / AccountB 为示例账号，使用原仓库的小熊和小兔插画。12 月 Cloudflare 正式站的音乐、Canson 浮层及之后的 Worker 改动仍需要对应的可编辑源码，部署到正式站前需要先同步这些差异。
 
-## Sanitized source
+## MVC 目录
 
-The account labels are `Aさん` and `Bさん`. Personal names, the original Site ID, deployment address, password hints, runtime data, photos, sessions, credentials, build output, and original Git history are excluded. Runtime credentials must be configured separately. The original live application is separate from this copy.
+| 层 | 目录 | 从哪里看起 |
+| --- | --- | --- |
+| Model | `models/`、`db/` | 手账 API 客户端、Worker 绑定、日期与待办等领域数据、D1 表结构 |
+| View | `views/`、`components/` | `views/journal-page.tsx` 组合首页和功能页，复用 iOS 响应式样式 |
+| Controller | `controllers/client/`、`controllers/server/` | 客户端协调登录、导航和保存；服务端校验会话并按业务分发 |
+| 框架入口 | `app/` | `page.tsx` 载入页面，`api/[...path]/route.ts` 接入 HTTP 方法 |
+| 共享代码 | `lib/` | 推送、Passkey、地图、目录搜索和原有细分业务服务 |
 
-## Stack
+从 `controllers/server/api.ts` 可以找到每条手账 API 的入口。日历、问答、信箱、地点、待办和通用记录可从对应功能继续追踪。
 
-React 19, Vinext/Vite, TypeScript, Cloudflare Workers, D1, and R2. The Sites build integration is retained, including its third-party license notices.
+## 功能
 
-## Local setup
+- AccountA 和 AccountB 两个独立账号
+- 出行计划、倒计时与历史记录
+- 每日打卡和简短留言
+- 共享待办、拖动排序、自定义事项和完成里程碑
+- 完成事项时附上照片；照片保留在对应卡片中
+- 双人问答、自定义问题，双方回答后才能查看彼此答案
+- 待我回答、待对方回答、已回答，以及待办/完成分页
 
-Use Node.js 22.13 or newer.
+## 线上小任务
+
+双方可以给对方发布线上任务，接收者填写完成说明，发布者确认后计数。每人每累计完成 5 个任务，获得 1 次提出小要求的机会。机会可以累计；提出小要求时扣除 1 次。对方可答应、标记实现，或商量换一个（退回 1 次机会）。旧的“一起做事”清单独立保留，不计入新任务奖励。
+
+任务与兑换状态保存在 D1 的独立记录键中，通过条件更新保证确认与兑换的原子性。通用记录接口拒绝读写任务内部状态，角色与余额均由服务端核验。
+
+## 配置
+
+使用 Node.js 22.13 或更新版本。运行时需提供 D1 绑定 `DB` 和 R2 绑定 `BUCKET`。数据库迁移位于 `drizzle/`。日期按日本时间计算。
+
+`SESSION_EPOCH` 由服务端提供，用于会话版本控制。轮换后旧会话失效。首次绑定和通行密钥验证请参阅 [通行密钥配置](docs/PASSKEYS.md)。
 
 ```sh
-npm ci
-cp .dev.vars.example .dev.vars
+npm run install:ci
 npm run dev
-```
-
-Fill `.dev.vars` locally with different 8-digit numeric values for `ACCOUNT_A_PIN` and `ACCOUNT_B_PIN`, plus a long random `SESSION_EPOCH`. Generate new credentials; use no personal dates. Rotating `SESSION_EPOCH` invalidates prior sessions. Keep this file untracked.
-
-The application requires a D1 binding named `DB` and an R2 binding named `BUCKET`. Apply `drizzle/0000_futari.sql` to the local D1 database before using login or record APIs. Local Wrangler state remains untracked. The source retains the starter's Vite binding configuration for local development.
-
-## Validation
-
-```sh
 npx tsc --noEmit
 npm run build
 ```
 
-## Deployment
+本地开发可复制 `.dev.vars.example` 并填写专用测试值，请勿提交运行时密钥或数据。使用 Sites 发布时，平台会初始化独立数据库与文件存储。
 
-This is source code, not a standalone static website. A deployment needs Worker runtime secrets, D1 schema initialization, and an R2 bucket. The hosting manifest deliberately has no project ID. When importing into Sites, use the newly selected project's returned ID; never copy an existing private project identity. Configure credentials as runtime secrets, not source files. Outside Sites, configure the corresponding Worker deployment and bindings yourself.
+## 问答隐私
 
-## Shared question privacy
+回答在服务端按登录账号保存。双方都提交前，只返回当前账号的答案和提交人数。通用记录接口不返回问答原始数据，答案提交后不能改写。
 
-Answers are stored with the authenticated account identity. Before both accounts answer the same question, the server returns only the viewer's own answer and the submission count. The generic records API excludes answer records and rejects direct answer writes or deletion. Submission is final and cannot be overwritten after reading the other answer.
+
+## 见面日历与 Web Push
+
+首页支持按月查看约会和旅行计划，日期使用日本时间，支持跨天安排、编辑与取消，旧版单次计划保留显示。
+
+主屏幕应用通过 `manifest.webmanifest` 和 `/sw.js` 提供通知；Service Worker 不缓存私人页面或 API。iPhone / iPad 需 iOS / iPadOS 16.4 及以上，添加到主屏幕后，从桌面图标打开并点击「开启这台设备的通知」。每台设备独立开启，可关闭或发送测试通知。
+
+运行环境需要 `VAPID_PUBLIC_KEY` 和 `VAPID_PRIVATE_KEY`（P-256，base64url 原始公钥和私钥标量）。私钥仅保存在 Sites 运行时秘密中，不提交到仓库。不要随意轮换密钥，否则现有设备需要重新订阅。
+
+订阅保存在受保护的 `push:` 记录中，与账号及登录会话绑定；退出登录或登录过期后停止该会话的通知。支持 Apple、FCM、Mozilla、Windows 推送服务，失效订阅自动清理。新计划及计划修改、任务互动、问答、新增/完成事项和每日首次打卡会通知对方；通知不包含回答正文、备注或照片。推送为即时事件提醒，不包含预约日期的定时提醒；系统专注模式、网络或通知权限可能影响送达。

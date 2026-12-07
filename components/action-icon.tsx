@@ -1,0 +1,3 @@
+import {ExternalLink,Plus,CalendarPlus,ImagePlus,Pencil,Trash2,ArrowLeft,ChevronLeft,ChevronRight,ChevronDown,Send,Music2,X,LoaderCircle} from 'lucide-react';
+const icons={add:Plus,plan:CalendarPlus,memory:ImagePlus,edit:Pencil,delete:Trash2,back:ArrowLeft,previous:ChevronLeft,next:ChevronRight,more:ChevronDown,send:Send,music:Music2,remove:X,busy:LoaderCircle};
+export default function ActionIcon({kind,label}:{kind:keyof typeof icons;label:string}){const Icon=icons[kind];return <span className="action-icon" title={label}><Icon size={18} aria-hidden="true"/>{kind==='music'&&<ExternalLink size={12} aria-hidden="true"/>}<span className="action-icon-label">{label}</span></span>}

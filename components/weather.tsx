@@ -1,0 +1,9 @@
+'use client';
+import {useEffect,useSyncExternalStore} from 'react';
+type Weather={icon:string;label:string;temp:string;place:string};
+const initial:Weather={icon:'·',label:'天气加载中',temp:'',place:'浜松'};let current:Weather=initial;let started=false;const listeners=new Set<()=>void>();
+function emit(w:Weather){current=w;listeners.forEach(f=>f())}
+function symbol(code:number,day:number){if(code===0)return [day?'☀️':'🌙','晴'];if(code<=3)return ['⛅','多云'];if(code<=48)return ['🌫️','雾'];if(code<=67||code>=80&&code<=82)return ['🌧️','雨'];if(code<=77||code<=86)return ['❄️','雪'];return ['⛈️','雷雨']}
+async function fetchWeather(lat:number,lon:number,place:string){try{const url=`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&current=temperature_2m,weather_code,is_day&timezone=auto`;const r=await fetch(url);if(!r.ok)throw Error();const data:any=await r.json();const [icon,label]=symbol(data.current.weather_code,data.current.is_day);emit({icon,label,temp:Math.round(data.current.temperature_2m)+'°',place})}catch{emit({icon:'—',label:'天气暂不可用',temp:'',place})}}
+function init(){if(started)return;started=true;if(!navigator.geolocation){void fetchWeather(34.7108,137.7261,'浜松');return}navigator.geolocation.getCurrentPosition(p=>void fetchWeather(p.coords.latitude,p.coords.longitude,'当前位置'),()=>void fetchWeather(34.7108,137.7261,'浜松'),{timeout:6000,maximumAge:1800000});}
+export default function Weather({detail=false}:{detail?:boolean}){const w=useSyncExternalStore(cb=>{listeners.add(cb);return()=>listeners.delete(cb)},()=>current,()=>initial);useEffect(()=>{init()},[]);return <span className="weather-icon" title={`${w.place} ${w.label} ${w.temp}`} aria-label={`${w.place} ${w.label} ${w.temp}`}>{w.icon}{detail&&<small>{w.place} {w.label} {w.temp}</small>}</span>}

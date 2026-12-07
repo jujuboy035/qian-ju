@@ -3,16 +3,17 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {createPortal} from 'react-dom';
 import type { PointerEvent, KeyboardEvent } from 'react';
-import { completedFirst, moveTodo, normalizeTodoOrder } from '@/lib/todo-order';
+import { completedFirst, moveTodo, normalizeTodoOrder } from '@/models/todo-order';
 import {paginate} from '@/lib/pagination';
 import Pagination from '@/components/pagination';
-import type { TodoId, TodoItem } from '@/lib/todo-items';
+import type { TodoId, TodoItem } from '@/models/todo-items';
 
 type Props = {
   items: TodoItem[];
   data: Record<string, any>;
   busy: boolean;
   filter?: string;
+  query?: string;
   focusId?: TodoId|null;
   onToggle: (id: TodoId) => void;
   onReorder: (order: TodoId[]) => Promise<void>;
@@ -20,7 +21,7 @@ type Props = {
 type Drag = { id: TodoId; done: boolean; pointer: number; x: number; y: number; offsetX:number; offsetY:number; order: TodoId[]; original: TodoId[] };
 type DragView={id:TodoId;width:number;height:number;left:number;top:number};
 
-export default function TodoGrid({ items, data, busy, onToggle, onReorder, filter = 'yet', focusId }: Props) {
+export default function TodoGrid({ items, data, busy, onToggle, onReorder, filter = 'yet', query = '', focusId }: Props) {
   const [page,setPage]=useState(1);
   const grid = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -33,7 +34,8 @@ export default function TodoGrid({ items, data, busy, onToggle, onReorder, filte
   const [saving, setSaving] = useState(false);
   const itemMap = new Map(items.map(item => [item.id, item]));
   const order = preview ?? completedFirst(normalizeTodoOrder(data['todo-order'], items.map(item => item.id)), data);
-  const visibleOrder = order.filter(id => filter === 'done' ? !!data['todo:' + id]?.done : filter === 'yet' ? !data['todo:' + id]?.done : true);
+  const search = query.trim().toLocaleLowerCase();
+  const visibleOrder = order.filter(id => (filter === 'done' ? !!data['todo:' + id]?.done : filter === 'yet' ? !data['todo:' + id]?.done : true) && (!search || itemMap.get(id)?.title.toLocaleLowerCase().includes(search)));
   const paging=paginate(visibleOrder,page);
   useEffect(()=>{if(focusId===undefined||focusId===null)return;const index=visibleOrder.indexOf(focusId);if(index>=0)setPage(Math.floor(index/12)+1)},[focusId]);
   const canReorder = !busy && !saving;
@@ -118,9 +120,9 @@ export default function TodoGrid({ items, data, busy, onToggle, onReorder, filte
   }
 
   return <>
-    <p className="grid-hint">⠿ をドラッグして、このページの中で並べ替え。</p>
-    <p className="sr-only" id="reorder-help">並べ替えボタンを指でドラッグ、またはキーボードの矢印キーで移動できます。</p>
-    <div ref={grid} className={'todo-grid'+(active!==null?' is-sorting':'')} aria-label="一緒にやりたいこと" aria-busy={saving}
+    <p className="grid-hint">{search ? `找到 ${visibleOrder.length} 件相关的事。` : '新添加的事会排在最前面。拖动 ⠿，调整当前页内的顺序。'}</p>
+    <p className="sr-only" id="reorder-help">拖动排序按钮，或使用键盘方向键调整位置。</p>
+    <div ref={grid} className={'todo-grid'+(active!==null?' is-sorting':'')} aria-label="一起做事" aria-busy={saving}
       onPointerMove={e => { if (drag.current?.pointer === e.pointerId) { drag.current.x = e.clientX; drag.current.y = e.clientY; } }}
       onPointerUp={e => { void finish(e); }} onPointerCancel={e => { void finish(e, true); }}
       onLostPointerCapture={e => { if (drag.current) void finish(e, true); }}>
@@ -129,22 +131,22 @@ export default function TodoGrid({ items, data, busy, onToggle, onReorder, filte
         if(!title)return null;
         const record = data['todo:' + id], done = !!record?.done;
         const firstInGroup = index === 0 || !!data['todo:' + paging.items[index - 1]]?.done !== done;
-        return <Fragment key={id}>{firstInGroup && <h2 className="todo-group-title">{done ? '✿ できたこと' : '✿ これからやりたいこと'}</h2>}<article data-todo-id={id} className={'todo-cell' + (done ? ' is-done' : '') + (active === id ? ' is-drop-slot' : '')}>
+        return <Fragment key={id}>{firstInGroup && <h2 className="todo-group-title">{done ? '✿ 已经完成的事' : '✿ 接下来想做的事'}</h2>}<article data-todo-id={id} className={'todo-cell' + (done ? ' is-done' : '') + (active === id ? ' is-drop-slot' : '')}>
           <button type="button" className="todo-drag-handle" disabled={!canReorder}
-            aria-label={title + 'の順番を変える'} aria-describedby="reorder-help"
+            aria-label={title + '：调整顺序'} aria-describedby="reorder-help"
             onPointerDown={e => begin(e, id)} onKeyDown={e => { void keyboardMove(e, id); }}><span aria-hidden="true">⠿</span></button>
-          <button type="button" className="todo-cell-toggle" aria-pressed={done} aria-label={`${title}：${done ? 'できた' : 'これから'}`}
+          <button type="button" className="todo-cell-toggle" aria-pressed={done} aria-label={`${title}：${done ? '已完成' : '未完成'}`}
             disabled={busy || saving || active !== null} onClick={() => onToggle(id)}>
             <span className="todo-cell-top"><span className="todo-mark" aria-hidden="true">{done ? '✓' : '○'}</span></span>
-            {done && record.photoId && <img className="todo-memory-photo" src={'/api/image/' + record.photoId} alt={title + 'の思い出'} loading="lazy"/>}
+            {done && record.photoId && <img className="todo-memory-photo" src={'/api/image/' + record.photoId} alt={title + '的回忆'} loading="lazy"/>}
             <span className="todo-title">{title}</span>
-            <span className="todo-status">{done ? 'できた！' : '写真を添えて「できた！」'}</span>
+            <span className="todo-status">{done ? '完成啦！' : '附上照片，记录完成'}</span>
             {done && <time className="todo-date" dateTime={record.date}>{record.date}</time>}
           </button>
         </article></Fragment>;
       })}
     </div>
-    {!visibleOrder.length&&<p className="collection-empty">{filter==='done'?'できたことは、これから少しずつ。':'これからの予定はありません。やりたいことを追加してみよう。'}</p>}
+    {!visibleOrder.length&&<p className="collection-empty">{search?'没有找到相关事项，换个关键词试试。':filter==='done'?'还没有完成的事，我们慢慢来。':'还没有待办事项，添加一件想一起做的事吧。'}</p>}
     <Pagination {...paging} disabled={active!==null||saving||busy} onChange={next=>{setPage(next);grid.current?.scrollIntoView({block:'start'})}}/>
     {dragView&&typeof document!=='undefined'&&createPortal(<>
       <div ref={floating} className={'todo-cell todo-drag-preview'+(data['todo:'+dragView.id]?.done?' is-done':'')} aria-hidden="true" style={{width:dragView.width,minHeight:dragView.height,transform:`translate3d(${dragView.left}px,${dragView.top}px,0) scale(1.06) rotate(-2deg)`}}>
@@ -152,11 +154,11 @@ export default function TodoGrid({ items, data, busy, onToggle, onReorder, filte
         <span className="todo-drag-preview-content">
           <span className="todo-cell-top"><span className="todo-mark">{data['todo:'+dragView.id]?.done?'✓':'○'}</span></span>
           {data['todo:'+dragView.id]?.done&&data['todo:'+dragView.id]?.photoId&&<img className="todo-memory-photo" src={'/api/image/'+data['todo:'+dragView.id].photoId} alt=""/>}
-          <span className="todo-title">{itemMap.get(dragView.id)?.title}</span><span className="todo-floating-label">移動中</span>
+          <span className="todo-title">{itemMap.get(dragView.id)?.title}</span><span className="todo-floating-label">移动中</span>
         </span>
       </div>
-      <div className="todo-drag-notice" aria-hidden="true"><span>⠿</span> 点線のマスへ移動 · 指をはなして決定</div>
+      <div className="todo-drag-notice" aria-hidden="true"><span>⠿</span> 拖到虚线位置 · 松开即可放下</div>
     </>,document.body)}
-    <p role="status" className="grid-save-status">{active !== null ? 'カードを移動中。点線のマスが移動先です。' : saving ? '順番を保存しています…' : ''}</p>
+    <p role="status" className="grid-save-status">{active !== null ? '正在移动卡片，虚线框标示放置位置。' : saving ? '正在保存顺序…' : ''}</p>
   </>;
 }

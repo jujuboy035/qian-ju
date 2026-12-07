@@ -1,0 +1,13 @@
+'use client';
+import {useEffect,useState} from 'react';
+import {getMemoryStats} from '@/models/memory-stats';
+export default function MemorySummary({data,onOpen,onRefresh}:{data:Record<string,any>;onOpen:()=>void;onRefresh:()=>Promise<void>}){
+ const stats=getMemoryStats(data),[busy,setBusy]=useState(''),[error,setError]=useState('');
+ // Backfill once when opening the summary. Saved results are shared by both accounts.
+ useEffect(()=>{let alive=true;void (async()=>{try{const r=await fetch('/api/place-cities',{method:'POST'});if(!r.ok)throw Error('城市识别暂未完成，稍后重新打开首页可重试。');const result:any=await r.json();if(alive&&result.changed)await onRefresh()}catch(e:any){if(alive)setError(e.message)}})();return()=>{alive=false}},[]);
+ async function editCity(place:{id:string;city:string;name:string}){
+  const city=window.prompt('填写所属城市（同一城市请使用相同名称，例如：东京都、横滨市）',place.city);if(city===null)return;
+  setBusy(place.id);setError('');try{const r=await fetch('/api/places',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:place.id,action:'city',city:city.trim()})});const result:any=await r.json();if(!r.ok)throw Error(result.error||'保存失败');await onRefresh()}catch(e:any){setError(e.message)}finally{setBusy('')}
+ }
+ return <section className="memory-summary" aria-labelledby="memory-summary-title"><div className="section-heading"><div><span className="eyebrow">把日子，慢慢收藏</span><h1 id="memory-summary-title">我们的回忆</h1></div><button type="button" onClick={onOpen}>时间轴 ↓</button></div><div className="memory-stat-grid">{[{icon:'♡',value:stats.days,label:'见面天数',unit:'天'},{icon:'⌂',value:stats.cities,label:'去过的城市',unit:'座'},{icon:'⌖',value:stats.places,label:'探索过的地点',unit:'个'},{icon:'▧',value:stats.photos,label:'回忆照片',unit:'张'}].map(item=><button type="button" key={item.label} onClick={onOpen} className="memory-stat"><span aria-hidden="true">{item.icon}</span><b>{item.value}<small>{item.unit}</small></b><span>{item.label}</span></button>)}</div>{stats.explored.length>0&&<details className="memory-city-details"><summary>{stats.missingCities?`${stats.missingCities} 个地点待识别城市`:'城市足迹 · 自动记录'}</summary><p>日本地点自动识别并保存，东京 23 区合并计为东京；同一城市只计一次。</p>{stats.explored.map(place=><div key={place.id}><span>{place.name}<small>{place.city||(place.cityStatus==='unmatched'?'暂未识别，可手动补充':'等待地点坐标')}</small></span>{place.editable&&<button type="button" disabled={!!busy} onClick={()=>void editCity(place)}>{busy===place.id?'保存中…':place.city?'修改':'补充'}</button>}</div>)}<p className="city-data-credit">城市边界：<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-v3_1.html" target="_blank" rel="noreferrer">国土交通省 国土数值信息（行政区域）</a>，经简化及城市合并处理。</p></details>}{error&&<p className="error" role="alert">{error}</p>}</section>
+}
