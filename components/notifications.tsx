@@ -1,0 +1,11 @@
+'use client';
+import {useEffect,useState} from 'react';
+import {activityTarget,type ActivityTarget} from '@/lib/notification-target';
+type Notice={id:string;body:string;tab:string;createdAt:string;read:boolean;target?:ActivityTarget};
+export default function Notifications({onNavigate}:{onNavigate:(tab:string,target?:ActivityTarget)=>void}){
+ const [open,setOpen]=useState(false),[items,setItems]=useState<Notice[]>([]),[unread,setUnread]=useState(0),[error,setError]=useState('');
+ async function refresh(){const r=await fetch('/api/notifications');if(!r.ok)throw Error('消息暂时加载失败');const data:any=await r.json();const visible=(data.notices as Notice[]).filter(n=>n.tab!=='tasks');setItems(visible);setUnread(visible.filter(n=>!n.read).length);setError('')}
+ useEffect(()=>{void refresh().catch(()=>{});const id=setInterval(()=>void refresh().catch(()=>{}),15000);const focus=()=>void refresh().catch(()=>{});window.addEventListener('focus',focus);return()=>{clearInterval(id);window.removeEventListener('focus',focus)}},[]);
+ async function select(n:Notice){try{const r=await fetch('/api/notifications',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:n.id})});if(!r.ok)throw Error('标记已读失败，请重试。');setItems(previous=>previous.map(item=>item.id===n.id?{...item,read:true}:item));setUnread(value=>Math.max(0,value-(n.read?0:1)));setOpen(false);onNavigate(n.tab,activityTarget(n.target));void refresh().catch(()=>{})}catch(e:any){setError(e.message)}}
+ return <div className="notice-wrap"><button className="notice-trigger" type="button" aria-label={`消息${unread?`，${unread} 条未读`:''}`} aria-expanded={open} onClick={()=>{setOpen(!open);void refresh().catch(()=>setError('消息暂时加载失败'))}}>✉{unread>0&&<i className="notice-dot"/>}</button>{open&&<div className="notice-panel"><div className="notice-head"><b>消息记录</b><button type="button" aria-label="关闭消息" onClick={()=>setOpen(false)}>×</button></div>{error&&<p role="alert">{error}</p>}{items.length?items.map(n=><button type="button" className="notice-item" key={n.id} onClick={()=>void select(n)}><span className={'notice-item-dot'+(n.read?' read':'')}/><span>{n.body}<small>{new Date(n.createdAt).toLocaleString('zh-CN',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</small></span></button>):<p>还没有消息，有新动态会显示在这里。</p>}</div>}</div>
+}
